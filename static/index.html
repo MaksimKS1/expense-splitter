@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Распределение общих расходов</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; background: #f6f7fb; color: #1f2937; }
+    h1, h2, h3 { margin-top: 0; }
+    .grid { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; }
+    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #fff; border-radius: 10px; padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 16px; }
+    input, select, button { width: 100%; box-sizing: border-box; padding: 8px 10px; margin: 6px 0 12px; border-radius: 6px; border: 1px solid #d1d5db; }
+    button { background: #2563eb; color: #fff; border: none; font-weight: 600; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    button.secondary { background: #10b981; width: auto; padding: 6px 12px; margin: 0; }
+    button.secondary:hover { background: #059669; }
+    .group-item { padding: 10px; border: 1px solid #e5e7eb; border-radius: 6px; margin-bottom: 8px; cursor: pointer; }
+    .group-item.active { border-color: #2563eb; background: #eff6ff; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f1f5f9; gap: 12px; }
+    .pos { color: #059669; font-weight: 600; }
+    .neg { color: #dc2626; font-weight: 600; }
+    .checkboxes { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 12px; }
+    .checkboxes label { display: flex; align-items: center; gap: 4px; font-size: 14px; }
+    .checkboxes input { width: auto; margin: 0; }
+    .error { color: #dc2626; font-size: 14px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Распределение общих расходов</h1>
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h3>Новая группа</h3>
+        <input id="groupName" placeholder="Название (напр. Поездка)" />
+        <input id="groupMembers" placeholder="Участники через запятую (Иван, Анна, Пётр)" />
+        <div id="groupError" class="error"></div>
+        <button onclick="createGroup()">Создать группу</button>
+      </div>
+      <div class="card">
+        <h3>Группы</h3>
+        <div id="groupsList">Пока нет групп</div>
+      </div>
+    </div>
+
+    <div id="detailsArea">
+      <div class="card">Выберите или создайте группу слева.</div>
+    </div>
+  </div>
+
+  <script>
+    let currentGroupId = null;
+
+    function esc(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    async function api(url, options = {}) {
+      const res = await fetch(url, {
+        headers: { "Content-Type": "application/json" },
+        ...options
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = Array.isArray(data.detail)
+          ? data.detail.map(d => d.msg).join("; ")
+          : (data.detail || "Ошибка запроса");
+        throw new Error(msg);
+      }
+      return data;
+    }
+
+    async function loadGroups() {
+      const groups = await api("/api/groups");
+      const container = document.getElementById("groupsList");
+      if (!groups.length) {
+        container.innerHTML = "Пока нет групп";
+        return;
+      }
+      container.innerHTML = groups.map(g => `
+        <div class="group-item ${g.id === currentGroupId ? 'active' : ''}" onclick="selectGroup(${g.id})">
+          <strong>${esc(g.name)}</strong><br/>
+          <small>${g.members.map(esc).join(", ")} · Всего: ${g.total_spent.toFixed(2)} ₽</small>
+        </div>
+      `).join("");
+    }
+
+    async function createGroup() {
+      const err = document.getElementById("groupError");
+      err.textContent = "";
+      try {
+        const name = document.getElementById("groupName").value;
+        const members = document.getElementById("groupMembers").value.split(",").map(s => s.trim()).filter(Boolean);
+        const created = await api("/api/groups", {
+          method: "POST",
+          body: JSON.stringify({ name, members })
+        });
+        document.getElementById("groupName").value = "";
+        document.getElementById("groupMembers").value = "";
+        currentGroupId = created.id;
+        await loadGroups();
+        renderGroup(created);
+      } catch (e) {
+        err.textContent = e.message;
+      }
+    }
+
+    async function selectGroup(id) {
+      currentGroupId = id;
+      const group = await api(`/api/groups/${id}`);
+      await loadGroups();
+      renderGroup(group);
+    }
+
+    function renderGroup(g) {
+      const memberOptions = g.members.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+      const memberChecks = g.members.map(m => `<label><input type="checkbox" name="part" value="${esc(m)}" checked /> ${esc(m)}</label>`).join("");
+
+      const balancesHtml = Object.entries(g.balances).map(([m, b]) => `
+        <div class="row">
+          <span>${esc(m)}</span>
+          <span class="${b > 0 ? 'pos' : b < 0 ? 'neg' : ''}">${b > 0 ? '+' : ''}${b.toFixed(2)} ₽</span>
+        </div>
+      `).join("");
+
+      const transfersHtml = g.transfers.length
+        ? g.transfers.map((t, idx) => `
+            <div class="row">
+              <span><strong>${esc(t.from_member)}</strong> → <strong>${esc(t.to_member)}</strong>: ${t.amount.toFixed(2)} ₽</span>
+              <button class="secondary" data-from="${esc(t.from_member)}" data-to="${esc(t.to_member)}" data-amount="${t.amount}" onclick="settleFromBtn(this)">Погасить</button>
+            </div>
+          `).join("")
+        : "<p>Все расчёты закрыты.</p>";
+
+      const expensesHtml = g.expenses.length
+        ? g.expenses.map(e => `
+            <div class="row">
+              <span><strong>${esc(e.description)}</strong> (${esc(e.payer)} → ${e.participants.map(esc).join(", ")})</span>
+              <span>${e.amount.toFixed(2)} ₽</span>
+            </div>
+          `).join("")
+        : "<p>Трат пока нет.</p>";
+
+      document.getElementById("detailsArea").innerHTML = `
+        <div class="card">
+          <h2>${esc(g.name)} (итого: ${g.total_spent.toFixed(2)} ₽)</h2>
+          <h3>Добавить расход</h3>
+          <label>Кто заплатил</label>
+          <select id="expPayer">${memberOptions}</select>
+          <input id="expDesc" placeholder="Описание (напр. Ужин)" />
+          <input id="expAmount" type="number" step="0.01" placeholder="Сумма, ₽" />
+          <label>На кого делим:</label>
+          <div class="checkboxes">${memberChecks}</div>
+          <div id="expError" class="error"></div>
+          <button onclick="addExpense()">Добавить трату</button>
+        </div>
+
+        <div class="card">
+          <h3>Балансы участников</h3>
+          ${balancesHtml}
+        </div>
+
+        <div class="card">
+          <h3>Кому и сколько перевести</h3>
+          ${transfersHtml}
+        </div>
+
+        <div class="card">
+          <h3>История трат</h3>
+          ${expensesHtml}
+        </div>
+      `;
+    }
+
+    async function addExpense() {
+      const err = document.getElementById("expError");
+      err.textContent = "";
+      try {
+        const payer = document.getElementById("expPayer").value;
+        const description = document.getElementById("expDesc").value;
+        const amount = parseFloat(document.getElementById("expAmount").value);
+        const participants = Array.from(document.querySelectorAll('input[name="part"]:checked')).map(el => el.value);
+        const updated = await api(`/api/groups/${currentGroupId}/expenses`, {
+          method: "POST",
+          body: JSON.stringify({ payer, description, amount, participants })
+        });
+        await loadGroups();
+        renderGroup(updated);
+      } catch (e) {
+        err.textContent = e.message;
+      }
+    }
+
+    async function settleFromBtn(btn) {
+      const from_member = btn.dataset.from;
+      const to_member = btn.dataset.to;
+      const amount = parseFloat(btn.dataset.amount);
+      const updated = await api(`/api/groups/${currentGroupId}/settlements`, {
+        method: "POST",
+        body: JSON.stringify({ from_member, to_member, amount })
+      });
+      await loadGroups();
+      renderGroup(updated);
+    }
+
+    loadGroups();
+  </script>
+</body>
+</html>

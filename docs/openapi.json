@@ -1,0 +1,468 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Expense Splitter API",
+    "description": "Сервис распределения общих расходов и автоматического расчёта взаиморасчётов.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Healthcheck",
+        "operationId": "healthcheck_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Healthcheck Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups": {
+      "get": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "List Groups",
+        "operationId": "list_groups_api_groups_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GroupSummary"
+                  },
+                  "type": "array",
+                  "title": "Response List Groups Api Groups Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Create Group",
+        "operationId": "create_group_api_groups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGroupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error"
+          }
+        }
+      }
+    },
+    "/api/groups/{group_id}": {
+      "get": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Get Group",
+        "operationId": "get_group_api_groups__group_id__get",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupSummary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Group not found"
+          }
+        }
+      }
+    },
+    "/api/groups/{group_id}/expenses": {
+      "post": {
+        "tags": [
+          "Expenses"
+        ],
+        "summary": "Add Expense",
+        "operationId": "add_expense_api_groups__group_id__expenses_post",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddExpenseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid payer or participant"
+          },
+          "404": {
+            "description": "Group not found"
+          }
+        }
+      }
+    },
+    "/api/groups/{group_id}/settlements": {
+      "post": {
+        "tags": [
+          "Settlements"
+        ],
+        "summary": "Add Settlement",
+        "operationId": "add_settlement_api_groups__group_id__settlements_post",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettlementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid transfer members"
+          },
+          "404": {
+            "description": "Group not found"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CreateGroupRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "examples": [
+              "Поездка на выходные"
+            ]
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "examples": [
+              [
+                "Иван",
+                "Анна",
+                "Пётр"
+              ]
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "members"
+        ]
+      },
+      "AddExpenseRequest": {
+        "properties": {
+          "payer": {
+            "type": "string",
+            "minLength": 1,
+            "examples": [
+              "Иван"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "examples": [
+              3000.0
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "examples": [
+              "Отель"
+            ]
+          },
+          "participants": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "На кого делится трата. Если null — на всех участников группы.",
+            "examples": [
+              [
+                "Иван",
+                "Анна",
+                "Пётр"
+              ]
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "payer",
+          "amount",
+          "description"
+        ]
+      },
+      "SettlementRequest": {
+        "properties": {
+          "from_member": {
+            "type": "string",
+            "minLength": 1,
+            "examples": [
+              "Анна"
+            ]
+          },
+          "to_member": {
+            "type": "string",
+            "minLength": 1,
+            "examples": [
+              "Иван"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "examples": [
+              1000.0
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_member",
+          "to_member",
+          "amount"
+        ]
+      },
+      "Expense": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "payer": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "description": {
+            "type": "string"
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "payer",
+          "amount",
+          "description",
+          "participants"
+        ]
+      },
+      "Settlement": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "from_member": {
+            "type": "string"
+          },
+          "to_member": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "from_member",
+          "to_member",
+          "amount"
+        ]
+      },
+      "TransferRecommendation": {
+        "properties": {
+          "from_member": {
+            "type": "string"
+          },
+          "to_member": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_member",
+          "to_member",
+          "amount"
+        ]
+      },
+      "GroupSummary": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expenses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Expense"
+            }
+          },
+          "settlements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Settlement"
+            }
+          },
+          "total_spent": {
+            "type": "number"
+          },
+          "balances": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferRecommendation"
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "members",
+          "expenses",
+          "settlements",
+          "total_spent",
+          "balances",
+          "transfers"
+        ]
+      }
+    }
+  }
+}
