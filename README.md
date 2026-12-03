@@ -25,3 +25,6 @@ pytest -v
 docker build -t expense-splitter:local .
 docker run --rm -p 8000:8000 expense-splitter:local
 ```
+
+## CI/CD
+Ќастроены GitHub Actions дл€ тестов, GitHub Pages и публикации Docker-образа в GHCR.
